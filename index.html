@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <title>NutriLens AI — Food Analyzer &amp; Calorie Deficit Tracker</title>
+  <meta name="description" content="Snap a photo of your meal for instant AI calorie &amp; macro breakdowns and effortless daily calorie deficit tracking." />
+
+  <!-- PWA & Mobile Meta Tags -->
+  <meta name="theme-color" content="#0b1120" id="meta-theme-color" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="NutriLens AI" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <!-- Manifest & Icons -->
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+
+  <!-- Font (cached by SW, graceful system fallback offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top App Header -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand" role="banner">
+          <img src="./icons/favicon.svg" alt="" class="brand-icon" width="32" height="32" />
+          <div class="brand-text">
+            <span class="brand-name">NutriLens <span class="brand-accent">AI</span></span>
+            <span class="sync-status" id="sync-status-pill" title="Local privacy & Gemini auth status">
+              <span class="sync-dot"></span>
+              <span id="sync-status-label">Local Only</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" class="icon-btn install-btn hidden" id="btn-install-pwa" aria-label="Install NutriLens AI" title="Install App">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+          </button>
+
+          <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="Toggle color theme" title="Toggle Theme">
+            <svg class="icon-sun hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="5" />
+              <line x1="12" y1="1" x2="12" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="23" />
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+              <line x1="1" y1="12" x2="3" y2="12" />
+              <line x1="21" y1="12" x2="23" y2="12" />
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+
+          <button type="button" class="icon-btn" id="btn-open-settings" aria-label="Open Settings & Gemini API" title="Settings & Gemini API">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Offline Banner -->
+      <div class="offline-banner hidden" id="offline-banner" role="status">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="1" y1="1" x2="23" y2="23" />
+          <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55" />
+          <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39" />
+          <path d="M10.71 5.05A16 16 0 0 1 22.58 9" />
+          <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88" />
+          <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+          <line x1="12" y1="20" x2="12.01" y2="20" />
+        </svg>
+        <span>Offline Mode — viewing local cache. AI scan requires internet.</span>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="app-main" id="app-main">
+
+      <!-- ==================== VIEW 1: DASHBOARD ==================== -->
+      <section class="view active" id="view-dashboard" aria-label="Daily Dashboard">
+        <!-- Date Switcher -->
+        <div class="date-switcher">
+          <button type="button" class="date-nav-btn" id="btn-date-prev" aria-label="Previous day">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+          </button>
+
+          <div class="date-pills">
+            <button type="button" class="date-pill" id="btn-date-yesterday">Yesterday</button>
+            <button type="button" class="date-pill active" id="btn-date-today">Today</button>
+            <label class="date-picker-label" aria-label="Pick a date">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+              <span id="date-display-label">Dec 10</span>
+              <input type="date" id="input-date-picker" class="date-native-input" />
+            </label>
+          </div>
+
+          <button type="button" class="date-nav-btn" id="btn-date-next" aria-label="Next day">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
+          </button>
+        </div>
+
+        <!-- Calorie Ring Card -->
+        <article class="card hero-card">
+          <div class="hero-ring-layout">
+            <div class="ring-container">
+              <svg class="calorie-ring" viewBox="0 0 180 180" aria-hidden="true">
+                <defs>
+                  <linearGradient id="ring-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#34d399" />
+                    <stop offset="100%" stop-color="#059669" />
+                  </linearGradient>
+                  <linearGradient id="ring-gradient-warn" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#fbbf24" />
+                    <stop offset="100%" stop-color="#d97706" />
+                  </linearGradient>
+                  <linearGradient id="ring-gradient-over" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#fb7185" />
+                    <stop offset="100%" stop-color="#e11d48" />
+                  </linearGradient>
+                </defs>
+                <circle class="ring-track" cx="90" cy="90" r="76" />
+                <circle class="ring-progress" id="calorie-ring-progress" cx="90" cy="90" r="76" stroke-dasharray="477.52" stroke-dashoffset="477.52" />
+              </svg>
+              <div class="ring-center">
+                <span class="ring-value" id="dash-remaining-val">1,800</span>
+                <span class="ring-label" id="dash-remaining-label">kcal left</span>
+                <span class="ring-pct" id="dash-pct-label">0% of goal</span>
+              </div>
+            </div>
+
+            <div class="hero-metrics">
+              <div class="metric-row">
+                <span class="metric-label">Consumed</span>
+                <strong class="metric-val" id="dash-consumed-val">0 kcal</strong>
+              </div>
+              <div class="metric-row">
+                <span class="metric-label">Daily Target</span>
+                <strong class="metric-val" id="dash-target-val">1,800 kcal</strong>
+              </div>
+              <div class="metric-row">
+                <span class="metric-label">Maintenance TDEE</span>
+                <strong class="metric-val muted" id="dash-tdee-val">2,300 kcal</strong>
+              </div>
+              <div class="deficit-badge" id="dash-deficit-badge">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 18 13.5 8.5 8.5 13.5 1 6" />
+                  <polyline points="17 18 23 18 23 12" />
+                </svg>
+                <span id="dash-weekly-change">Est. -0.45 kg/wk</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Horizontal Macro Progress Bars -->
+          <div class="macro-bars">
+            <div class="macro-item">
+              <div class="macro-header">
+                <span class="macro-name"><span class="macro-dot protein"></span>Protein</span>
+                <span class="macro-nums"><strong id="dash-protein-cur">0</strong> / <span id="dash-protein-target">135</span>g</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill protein" id="dash-protein-bar" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="macro-item">
+              <div class="macro-header">
+                <span class="macro-name"><span class="macro-dot carbs"></span>Carbs</span>
+                <span class="macro-nums"><strong id="dash-carbs-cur">0</strong> / <span id="dash-carbs-target">180</span>g</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill carbs" id="dash-carbs-bar" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="macro-item">
+              <div class="macro-header">
+                <span class="macro-name"><span class="macro-dot fat"></span>Fat</span>
+                <span class="macro-nums"><strong id="dash-fat-cur">0</strong> / <span id="dash-fat-target">60</span>g</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill fat" id="dash-fat-bar" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Quick Setup Hint Banner (hidden once Gemini API key is set) -->
+        <div class="hint-banner hidden" id="api-key-hint">
+          <div class="hint-content">
+            <strong>Ready for AI food scans?</strong>
+            <span>Paste your free Gemini API key in Settings — or try Demo Breakdown right away.</span>
+          </div>
+          <button type="button" class="btn-chip" id="btn-hint-setup">Setup</button>
+        </div>
+
+        <!-- Daily Meal Log Grouped by Category -->
+        <div class="section-head">
+          <h2>Meals Logged</h2>
+          <button type="button" class="text-btn" id="btn-quick-manual">+ Quick Add</button>
+        </div>
+
+        <div class="meal-groups" id="meal-groups-container">
+          <!-- Populated dynamically by ui.js -->
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: SCAN MEAL ==================== -->
+      <section class="view" id="view-scan" aria-label="Scan Meal with Gemini AI">
+        <div class="scan-header">
+          <div>
+            <h1>Analyze Meal</h1>
+            <p class="subtitle">Snap a photo or add notes for instant macro estimation.</p>
+          </div>
+          <button type="button" class="model-pill" id="btn-scan-model-pill" title="Change Gemini model">
+            <span class="sparkle-dot"></span>
+            <span id="scan-active-model">gemini-2.5-flash</span>
+          </button>
+        </div>
+
+        <!-- Meal Category Selector -->
+        <div class="category-selector" role="radiogroup" aria-label="Meal category">
+          <button type="button" class="cat-chip active" data-category="breakfast">Breakfast</button>
+          <button type="button" class="cat-chip" data-category="lunch">Lunch</button>
+          <button type="button" class="cat-chip" data-category="dinner">Dinner</button>
+          <button type="button" class="cat-chip" data-category="snacks">Snacks</button>
+        </div>
+
+        <!-- Photo Capture / Preview Card -->
+        <div class="card capture-card" id="capture-dropzone">
+          <!-- Empty State -->
+          <div class="capture-empty" id="capture-empty-state">
+            <div class="capture-illustration">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+            </div>
+            <h3>Capture or Upload Food Photo</h3>
+            <p>Auto-compressed to 1024px JPEG client-side to save mobile data.</p>
+
+            <div class="capture-actions">
+              <label class="btn btn-primary capture-btn">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+                <span>Take Photo</span>
+                <input type="file" id="input-camera" accept="image/*" capture="environment" class="sr-only" />
+              </label>
+
+              <label class="btn btn-secondary capture-btn">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+                <span>Gallery</span>
+                <input type="file" id="input-gallery" accept="image/*" class="sr-only" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Preview State -->
+          <div class="capture-preview hidden" id="capture-preview-state">
+            <img id="scan-preview-img" alt="Selected meal photo preview" />
+            <div class="preview-overlay-top">
+              <span class="compression-badge" id="compression-info-badge">Compressed · 1024px</span>
+              <button type="button" class="btn-remove-photo" id="btn-clear-photo" aria-label="Remove photo">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Optional Context Note -->
+        <div class="card note-card">
+          <label for="input-meal-note" class="field-label">
+            Optional Note <span class="label-hint">(improves portion accuracy — or log by text alone)</span>
+          </label>
+          <textarea id="input-meal-note" rows="2" placeholder='e.g., "200g paneer, 2 rotis, 1 tsp ghee" or "grilled chicken bowl with avocado"'></textarea>
+
+          <div class="quick-prompts">
+            <button type="button" class="prompt-chip" data-note="200g paneer bhurji, 2 whole wheat rotis, 1 tsp ghee">Paneer &amp; Roti</button>
+            <button type="button" class="prompt-chip" data-note="150g grilled chicken breast, 1 cup steamed rice, broccoli">Chicken &amp; Rice</button>
+            <button type="button" class="prompt-chip" data-note="2 boiled eggs, 2 slices sourdough toast, half avocado">Eggs &amp; Toast</button>
+          </div>
+        </div>
+
+        <!-- Analyze CTA -->
+        <div class="scan-submit-group">
+          <button type="button" class="btn btn-primary btn-lg btn-block" id="btn-analyze-meal">
+            <span class="btn-label-content">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
+              <span>Analyze with Gemini AI</span>
+            </span>
+            <span class="btn-spinner hidden" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" class="btn btn-ghost btn-block" id="btn-demo-analyze">
+            Try Sample Demo Breakdown (No API Key Needed)
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: GOALS & TDEE ==================== -->
+      <section class="view" id="view-goals" aria-label="Goals and TDEE Calculator">
+        <div class="scan-header">
+          <div>
+            <h1>Calorie &amp; Macro Goals</h1>
+            <p class="subtitle">Mifflin-St Jeor TDEE calculator with tailored deficit targets.</p>
+          </div>
+        </div>
+
+        <form id="goals-form" class="goals-stack" novalidate>
+          <!-- Body Metrics Card -->
+          <div class="card">
+            <h2 class="card-title">Body Profile</h2>
+
+            <div class="segmented-control" role="radiogroup" aria-label="Biological sex">
+              <button type="button" class="seg-btn active" data-sex="male">Male</button>
+              <button type="button" class="seg-btn" data-sex="female">Female</button>
+            </div>
+
+            <div class="grid-3">
+              <div class="input-group">
+                <label for="goal-age">Age</label>
+                <div class="input-unit-wrap">
+                  <input type="number" id="goal-age" min="13" max="100" value="28" inputmode="numeric" />
+                  <span class="unit">yrs</span>
+                </div>
+              </div>
+              <div class="input-group">
+                <label for="goal-height">Height</label>
+                <div class="input-unit-wrap">
+                  <input type="number" id="goal-height" min="100" max="250" value="175" inputmode="decimal" />
+                  <span class="unit">cm</span>
+                </div>
+              </div>
+              <div class="input-group">
+                <label for="goal-weight">Weight</label>
+                <div class="input-unit-wrap">
+                  <input type="number" id="goal-weight" min="30" max="300" step="0.5" value="78" inputmode="decimal" />
+                  <span class="unit">kg</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="input-group">
+              <label for="goal-activity">Activity Level</label>
+              <select id="goal-activity">
+                <option value="1.2">Sedentary — Desk job, little exercise (1.2x)</option>
+                <option value="1.375">Lightly Active — 1–3 workouts/week (1.375x)</option>
+                <option value="1.55" selected>Moderately Active — 3–5 workouts/week (1.55x)</option>
+                <option value="1.725">Very Active — 6–7 intense workouts/week (1.725x)</option>
+                <option value="1.9">Extra Active — Physical job + training (1.9x)</option>
+              </select>
+            </div>
+
+            <div class="tdee-summary-strip">
+              <div>
+                <span class="strip-label">BMR</span>
+                <strong id="calc-bmr-val">1,749 kcal</strong>
+              </div>
+              <div class="strip-divider"></div>
+              <div>
+                <span class="strip-label">Maintenance TDEE</span>
+                <strong id="calc-tdee-val" class="accent-text">2,711 kcal</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Deficit Presets Card -->
+          <div class="card">
+            <h2 class="card-title">Daily Calorie Deficit</h2>
+            <div class="deficit-presets">
+              <button type="button" class="preset-card" data-deficit="300">
+                <span class="preset-badge mild">Mild</span>
+                <strong>-300 kcal</strong>
+                <span class="preset-sub">~0.27 kg/wk</span>
+              </button>
+              <button type="button" class="preset-card active" data-deficit="500">
+                <span class="preset-badge steady">Steady</span>
+                <strong>-500 kcal</strong>
+                <span class="preset-sub">~0.45 kg/wk</span>
+              </button>
+              <button type="button" class="preset-card" data-deficit="750">
+                <span class="preset-badge aggressive">Aggressive</span>
+                <strong>-750 kcal</strong>
+                <span class="preset-sub">~0.68 kg/wk</span>
+              </button>
+              <button type="button" class="preset-card" data-deficit="0">
+                <span class="preset-badge maintain">Maintain</span>
+                <strong>0 kcal</strong>
+                <span class="preset-sub">Weight stable</span>
+              </button>
+            </div>
+
+            <div class="target-preview-box">
+              <div>
+                <span class="strip-label">Daily Calorie Target</span>
+                <div class="target-big-row">
+                  <input type="number" id="goal-custom-calories" class="target-inline-input" min="1000" max="6000" step="10" value="2211" />
+                  <span class="unit-lg">kcal/day</span>
+                </div>
+              </div>
+              <span class="safety-warning hidden" id="goal-safety-warning">
+                Below recommended safe minimum (1,200F / 1,500M kcal).
+              </span>
+            </div>
+          </div>
+
+          <!-- Macro Split Card -->
+          <div class="card">
+            <div class="card-title-row">
+              <h2 class="card-title">Macro Split Targets</h2>
+              <div class="macro-preset-pills">
+                <button type="button" class="mini-pill active" data-macro-preset="30,40,30">Balanced</button>
+                <button type="button" class="mini-pill" data-macro-preset="35,35,30">High Protein</button>
+                <button type="button" class="mini-pill" data-macro-preset="35,25,40">Low Carb</button>
+              </div>
+            </div>
+
+            <div class="macro-sliders">
+              <div class="slider-row">
+                <div class="slider-meta">
+                  <span><span class="macro-dot protein"></span>Protein (<span id="slider-protein-pct">30</span>%)</span>
+                  <strong id="slider-protein-g">166g</strong>
+                </div>
+                <input type="range" id="range-protein" min="15" max="55" value="30" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-meta">
+                  <span><span class="macro-dot carbs"></span>Carbs (<span id="slider-carbs-pct">40</span>%)</span>
+                  <strong id="slider-carbs-g">221g</strong>
+                </div>
+                <input type="range" id="range-carbs" min="10" max="65" value="40" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-meta">
+                  <span><span class="macro-dot fat"></span>Fat (<span id="slider-fat-pct">30</span>%)</span>
+                  <strong id="slider-fat-g">74g</strong>
+                </div>
+                <input type="range" id="range-fat" min="15" max="55" value="30" />
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="btn-save-goals">
+            Save Calorie &amp; Macro Goals
+          </button>
+        </form>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Bar (Thumb-Reach Optimized) -->
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button type="button" class="nav-item active" data-view="dashboard" aria-current="page">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <polyline points="9 22 9 12 15 12 15 22" />
+        </svg>
+        <span>Dashboard</span>
+      </button>
+
+      <button type="button" class="nav-item nav-scan" data-view="scan">
+        <span class="nav-scan-fab">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+        </span>
+        <span>Scan Meal</span>
+      </button>
+
+      <button type="button" class="nav-item" data-view="goals">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <circle cx="12" cy="12" r="6" />
+          <circle cx="12" cy="12" r="2" />
+        </svg>
+        <span>Goals</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== REVIEW MEAL BOTTOM SHEET ==================== -->
+  <div class="sheet-backdrop hidden" id="review-sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="review-sheet-title">
+    <div class="bottom-sheet" id="review-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="review-sheet-title">Review Meal Breakdown</h2>
+          <div class="sheet-meta-row">
+            <span class="confidence-badge" id="review-confidence-badge">High Confidence</span>
+            <select id="review-meal-category" class="inline-select" aria-label="Meal category">
+              <option value="breakfast">Breakfast</option>
+              <option value="lunch">Lunch</option>
+              <option value="dinner">Dinner</option>
+              <option value="snacks">Snacks</option>
+            </select>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-review" aria-label="Close review sheet">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <!-- Deficit Tip Callout -->
+        <div class="deficit-tip-card" id="review-tip-card">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <p id="review-deficit-tip">Tip appears here.</p>
+        </div>
+
+        <!-- Portion Multiplier Controls -->
+        <div class="multiplier-bar">
+          <span class="mult-label">Portion Scale:</span>
+          <div class="mult-pills" role="group" aria-label="Portion multiplier">
+            <button type="button" class="mult-pill" data-mult="0.5">0.5x</button>
+            <button type="button" class="mult-pill active" data-mult="1">1x</button>
+            <button type="button" class="mult-pill" data-mult="1.5">1.5x</button>
+            <button type="button" class="mult-pill" data-mult="2">2x</button>
+          </div>
+        </div>
+
+        <!-- Totals Strip -->
+        <div class="review-totals-strip">
+          <div class="rt-box primary">
+            <strong id="review-total-cal">0</strong>
+            <span>kcal</span>
+          </div>
+          <div class="rt-box">
+            <strong id="review-total-pro" class="c-protein">0g</strong>
+            <span>Protein</span>
+          </div>
+          <div class="rt-box">
+            <strong id="review-total-carb" class="c-carbs">0g</strong>
+            <span>Carbs</span>
+          </div>
+          <div class="rt-box">
+            <strong id="review-total-fat" class="c-fat">0g</strong>
+            <span>Fat</span>
+          </div>
+        </div>
+
+        <!-- Editable Items List -->
+        <div class="review-items-list" id="review-items-list">
+          <!-- Dynamically rendered editable food item cards -->
+        </div>
+
+        <button type="button" class="btn btn-ghost btn-sm btn-block" id="btn-add-review-item">
+          + Add Food Item
+        </button>
+      </div>
+
+      <div class="sheet-footer">
+        <button type="button" class="btn btn-secondary" id="btn-cancel-review">Cancel</button>
+        <button type="button" class="btn btn-primary flex-1" id="btn-confirm-log-meal">Log Meal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS & GEMINI API MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="settings-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card">
+      <div class="sheet-header">
+        <h2 id="settings-modal-title">Settings &amp; Gemini API</h2>
+        <button type="button" class="icon-btn" id="btn-close-settings" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Privacy Notice -->
+        <div class="deficit-tip-card" style="margin-bottom: 14px;">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <p><strong>100% Local Storage:</strong> Your goals and meal logs stay only on this device. Only meal photos &amp; notes are sent to Gemini during analysis.</p>
+        </div>
+
+        <!-- Gemini API Section -->
+        <div class="settings-section">
+          <h3>Gemini Multimodal AI</h3>
+          <div class="input-group">
+            <label for="input-gemini-key">
+              Gemini API Key
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="inline-link">Get Free Key ↗</a>
+            </label>
+            <div class="password-wrap">
+              <input type="password" id="input-gemini-key" placeholder="AIzaSy..." autocomplete="off" spellcheck="false" />
+              <button type="button" class="toggle-vis-btn" id="btn-toggle-key-vis" aria-label="Toggle API key visibility">Show</button>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label for="select-gemini-model">Free-Tier Vision Model</label>
+            <select id="select-gemini-model">
+              <option value="gemini-2.5-flash">gemini-2.5-flash (Recommended · Balanced)</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Fastest · High Quota)</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash (Legacy Fast Fallback)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Data Management -->
+        <div class="settings-section">
+          <h3>Local Device Backup</h3>
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary btn-sm flex-1" id="btn-export-data">Export JSON</button>
+            <label class="btn btn-secondary btn-sm flex-1">
+              <span>Import JSON</span>
+              <input type="file" id="input-import-data" accept="application/json" class="sr-only" />
+            </label>
+          </div>
+        </div>
+
+        <!-- PWA Install Status -->
+        <div class="settings-section">
+          <h3>Install App (PWA)</h3>
+          <button type="button" class="btn btn-secondary btn-sm btn-block hidden" id="btn-settings-install-pwa">
+            Install NutriLens AI on This Device
+          </button>
+          <p class="help-note" id="pwa-install-status">
+            Checking installability...
+          </p>
+        </div>
+      </div>
+
+      <div class="sheet-footer">
+        <button type="button" class="btn btn-primary btn-block" id="btn-save-settings">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ONBOARDING GOALS DRAWER ==================== -->
+  <div class="modal-backdrop hidden" id="onboarding-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+    <div class="modal-card onboarding-card">
+      <div class="onboarding-hero">
+        <img src="./icons/favicon.svg" alt="" width="48" height="48" />
+        <h2 id="onboarding-title">Welcome to NutriLens AI</h2>
+        <p>Set your calorie deficit target in 15 seconds, or dive right in with smart defaults.</p>
+      </div>
+      <div class="onboarding-actions">
+        <button type="button" class="btn btn-primary btn-block" id="btn-onboarding-customize">Calculate My TDEE &amp; Deficit</button>
+        <button type="button" class="btn btn-secondary btn-block" id="btn-onboarding-demo">Start Tracking Locally</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

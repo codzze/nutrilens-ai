@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NutriLens AI">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#064e3b"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Camera viewfinder brackets -->
+  <path d="M120 184V140C120 129 129 120 140 120H184" fill="none" stroke="#34d399" stroke-width="20" stroke-linecap="round" opacity="0.85"/>
+  <path d="M392 184V140C392 129 383 120 372 120H328" fill="none" stroke="#34d399" stroke-width="20" stroke-linecap="round" opacity="0.85"/>
+  <path d="M120 328V372C120 383 129 392 140 392H184" fill="none" stroke="#34d399" stroke-width="20" stroke-linecap="round" opacity="0.85"/>
+  <path d="M392 328V372C392 383 383 392 372 392H328" fill="none" stroke="#34d399" stroke-width="20" stroke-linecap="round" opacity="0.85"/>
+  <!-- Lens ring -->
+  <circle cx="256" cy="256" r="102" fill="none" stroke="url(#ring)" stroke-width="22"/>
+  <circle cx="256" cy="256" r="76" fill="#0b1120" opacity="0.65"/>
+  <!-- Stylized leaf / nutrition emblem inside lens -->
+  <path d="M214 294C214 240 248 208 302 206C302 260 272 298 214 294Z" fill="url(#leaf)"/>
+  <path d="M214 294L276 232" stroke="#064e3b" stroke-width="10" stroke-linecap="round"/>
+  <!-- AI sparkle -->
+  <circle cx="322" cy="186" r="10" fill="#a7f3d0"/>
+</svg>
