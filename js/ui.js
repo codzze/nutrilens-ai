@@ -110,7 +110,7 @@ export function renderHeader(state) {
   }
 
   if (scanModelEl) {
-    scanModelEl.textContent = state.settings.geminiModel || 'gemini-2.5-flash';
+    scanModelEl.textContent = state.settings.geminiModel || 'gemini-3.8-flash';
   }
 }
 

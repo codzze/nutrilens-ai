@@ -6,6 +6,7 @@
 import {
   STORAGE_KEYS,
   DEFAULT_GEMINI_MODEL,
+  DEPRECATED_MODEL_MIGRATIONS,
   DEFAULT_PROFILE,
   STATIC_CONFIG,
   getLocalDateKey
@@ -41,6 +42,9 @@ const initialProfile = {
   }
 };
 
+const rawSavedModel = persistedSettings.geminiModel || DEFAULT_GEMINI_MODEL;
+const migratedModel = DEPRECATED_MODEL_MIGRATIONS[rawSavedModel] || rawSavedModel;
+
 export const state = {
   activeView: 'dashboard',
   selectedDate: getLocalDateKey(),
@@ -49,12 +53,17 @@ export const state = {
   mealsByDate: persistedState.mealsByDate || {},
   settings: {
     geminiApiKey: persistedSettings.geminiApiKey || STATIC_CONFIG.geminiApiKey || '',
-    geminiModel: persistedSettings.geminiModel || DEFAULT_GEMINI_MODEL,
+    geminiModel: migratedModel,
     theme: persistedSettings.theme || 'dark',
     onboardingDone: Boolean(persistedSettings.onboardingDone)
   },
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true
 };
+
+// Persist automatic migration off deprecated models immediately
+if (persistedSettings.geminiModel && persistedSettings.geminiModel !== migratedModel) {
+  writeJson(STORAGE_KEYS.SETTINGS, state.settings);
+}
 
 const listeners = new Set();
 

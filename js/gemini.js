@@ -111,11 +111,61 @@ const NUTRITION_RESPONSE_SCHEMA = {
 };
 
 /**
+ * Fetches live generateContent-capable Gemini models available for the user's API key.
+ */
+export async function fetchAvailableGeminiModels(apiKey) {
+  const trimmedKey = (apiKey || '').trim();
+  if (!trimmedKey) {
+    throw new Error('Paste your Gemini API key first to load live models.');
+  }
+
+  const res = await fetch(
+    `${GEMINI_API_BASE}?key=${encodeURIComponent(trimmedKey)}&pageSize=100`
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `Failed to load models (HTTP ${res.status}).`);
+  }
+
+  const excludePattern = /(embedding|imagen|veo|aqa|tts|audio|live|robotics|computer-use|deep-research)/i;
+  const models = (data.models || [])
+    .filter((m) => {
+      const methods = m.supportedGenerationMethods || [];
+      const id = (m.name || '').replace(/^models\//, '');
+      return (
+        methods.includes('generateContent') &&
+        /^gemini-/i.test(id) &&
+        !excludePattern.test(id)
+      );
+    })
+    .map((m) => {
+      const id = (m.name || '').replace(/^models\//, '');
+      const display = m.displayName ? `${id} — ${m.displayName}` : id;
+      return { id, label: display };
+    });
+
+  // Sort Flash models first, newest versions highest
+  const score = (id) => {
+    let s = 0;
+    if (/flash/i.test(id)) s += 100;
+    if (/latest/i.test(id)) s += 12;
+    if (/lite/i.test(id)) s -= 2;
+    if (/exp|preview/i.test(id)) s -= 15;
+    const ver = id.match(/gemini-(\d+(?:\.\d+)?)/i);
+    if (ver) s += parseFloat(ver[1]) * 25;
+    return s;
+  };
+
+  models.sort((a, b) => score(b.id) - score(a.id));
+  return models;
+}
+
+/**
  * Calls Gemini REST generateContent with structured JSON output using a Gemini API key.
  */
 export async function analyzeFoodWithGemini({
   apiKey = '',
-  model = 'gemini-2.5-flash',
+  model = 'gemini-3.8-flash',
   imageBase64 = null,
   mimeType = 'image/jpeg',
   note = '',
@@ -178,8 +228,13 @@ export async function analyzeFoodWithGemini({
 
   if (!response.ok) {
     const apiMsg = payload?.error?.message || `HTTP ${response.status}`;
+    if (response.status === 404) {
+      throw new Error(
+        `Model "${model}" is unavailable or deprecated. Open Settings and tap "Refresh live models" or switch to gemini-flash-latest.`
+      );
+    }
     if (response.status === 429) {
-      throw new Error(`Free-tier rate limit reached for ${model}. Try switching to gemini-2.5-flash-lite in Settings.`);
+      throw new Error(`Free-tier rate limit reached for ${model}. Try switching to gemini-3.5-flash-lite in Settings.`);
     }
     if (response.status === 400 || response.status === 403) {
       throw new Error(`Gemini API rejected the request: ${apiMsg}`);

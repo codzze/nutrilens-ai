@@ -4,6 +4,8 @@
  */
 
 import {
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODELS,
   getLocalDateKey,
   shiftDateKey,
   inferMealCategory,
@@ -26,6 +28,7 @@ import {
 } from './js/state.js';
 import {
   compressImageFile,
+  fetchAvailableGeminiModels,
   analyzeFoodWithGemini,
   generateDemoAnalysis,
   formatBytes
@@ -639,9 +642,13 @@ function setupSettingsModal() {
     toggleKeyBtn.textContent = nextType === 'password' ? 'Show' : 'Hide';
   });
 
+  document.getElementById('btn-refresh-models')?.addEventListener('click', () => {
+    refreshLiveModels({ interactive: true });
+  });
+
   document.getElementById('btn-save-settings')?.addEventListener('click', () => {
     const geminiApiKey = document.getElementById('input-gemini-key')?.value?.trim() || '';
-    const geminiModel = document.getElementById('select-gemini-model')?.value || 'gemini-2.5-flash';
+    const geminiModel = document.getElementById('select-gemini-model')?.value || DEFAULT_GEMINI_MODEL;
 
     setSettings({ geminiApiKey, geminiModel });
     closeSettingsModal();
@@ -674,16 +681,92 @@ function setupSettingsModal() {
   });
 }
 
+function renderModelOptions(models, selectedId) {
+  const select = document.getElementById('select-gemini-model');
+  if (!select) return;
+
+  const list = Array.isArray(models) && models.length > 0 ? [...models] : [...GEMINI_MODELS];
+  if (selectedId && !list.some((m) => m.id === selectedId)) {
+    list.unshift({ id: selectedId, label: `${selectedId} (Current)` });
+  }
+
+  select.innerHTML = '';
+  for (const m of list) {
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = m.label || m.id;
+    select.appendChild(opt);
+  }
+  select.value = selectedId || list[0]?.id || DEFAULT_GEMINI_MODEL;
+}
+
+async function refreshLiveModels({ interactive = false } = {}) {
+  const btn = document.getElementById('btn-refresh-models');
+  const statusEl = document.getElementById('models-refresh-status');
+  const apiKey =
+    document.getElementById('input-gemini-key')?.value?.trim() ||
+    state.settings.geminiApiKey?.trim() ||
+    '';
+
+  if (!apiKey) {
+    if (interactive) {
+      showToast('Paste your Gemini API key above first.', { type: 'error' });
+      document.getElementById('input-gemini-key')?.focus();
+    }
+    return;
+  }
+
+  if (!state.isOnline) {
+    if (interactive) showToast('Connect to the internet to fetch live Gemini models.', { type: 'error' });
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  if (statusEl) statusEl.textContent = 'Fetching live models from Gemini API...';
+
+  try {
+    const liveModels = await fetchAvailableGeminiModels(apiKey);
+    const currentSelected =
+      document.getElementById('select-gemini-model')?.value ||
+      state.settings.geminiModel ||
+      DEFAULT_GEMINI_MODEL;
+
+    if (liveModels.length > 0) {
+      const keepCurrent = liveModels.some((m) => m.id === currentSelected)
+        ? currentSelected
+        : liveModels[0].id;
+      renderModelOptions(liveModels, keepCurrent);
+      if (statusEl) {
+        statusEl.textContent = `Loaded ${liveModels.length} live generateContent models from your Gemini API key.`;
+      }
+      if (interactive) {
+        showToast(`Loaded ${liveModels.length} live Gemini models!`, { type: 'success' });
+      }
+    } else if (statusEl) {
+      statusEl.textContent = 'No models returned; using built-in Flash defaults.';
+    }
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `Could not refresh live list: ${err.message}`;
+    if (interactive) showToast(err.message, { type: 'error' });
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function openSettingsModal() {
   const keyInput = document.getElementById('input-gemini-key');
-  const modelSelect = document.getElementById('select-gemini-model');
+  const currentModel = state.settings.geminiModel || DEFAULT_GEMINI_MODEL;
 
   if (keyInput) keyInput.value = state.settings.geminiApiKey || '';
-  if (modelSelect) modelSelect.value = state.settings.geminiModel || 'gemini-2.5-flash';
+  renderModelOptions(GEMINI_MODELS, currentModel);
 
   updateInstallUI();
   document.getElementById('settings-modal-backdrop')?.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
+
+  if (state.settings.geminiApiKey?.trim() && state.isOnline) {
+    refreshLiveModels({ interactive: false });
+  }
 }
 
 function closeSettingsModal() {

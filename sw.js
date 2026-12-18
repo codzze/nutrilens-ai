@@ -4,7 +4,7 @@
  * - Network-first for Gemini API requests
  */
 
-const CACHE_VERSION = 'v1.3.0';
+const CACHE_VERSION = 'v1.4.0';
 const STATIC_CACHE = `nutrilens-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `nutrilens-runtime-${CACHE_VERSION}`;
 

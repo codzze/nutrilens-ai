@@ -7,12 +7,24 @@ export const STORAGE_KEYS = {
   SETTINGS: 'nutrilens_settings_v1'
 };
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+
+export const DEPRECATED_MODEL_MIGRATIONS = {
+  'gemini-2.0-flash': 'gemini-3.8-flash',
+  'gemini-2.0-flash-001': 'gemini-3.8-flash',
+  'gemini-2.0-flash-lite': 'gemini-3.5-flash-lite',
+  'gemini-2.5-flash': 'gemini-3.8-flash',
+  'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
+  'gemini-3.5-flash': 'gemini-3.8-flash',
+  'gemini-3.7-flash': 'gemini-3.8-flash'
+};
 
 export const GEMINI_MODELS = [
-  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (Recommended)' },
-  { id: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite (Fastest)' },
-  { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash (Fallback)' }
+  { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash (Recommended · Latest Flash)' },
+  { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (Fastest · High Quota)' },
+  { id: 'gemini-3.6-flash', label: 'gemini-3.6-flash (Stable Flash)' },
+  { id: 'gemini-flash-latest', label: 'gemini-flash-latest (Auto-Updating Alias)' },
+  { id: 'gemini-flash-lite-latest', label: 'gemini-flash-lite-latest (Auto-Updating Lite)' }
 ];
 
 export const MEAL_CATEGORIES = [
