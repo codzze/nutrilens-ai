@@ -4,7 +4,7 @@
  * - Network-first for Gemini API requests
  */
 
-const CACHE_VERSION = 'v1.4.0';
+const CACHE_VERSION = 'v1.5.0';
 const STATIC_CACHE = `nutrilens-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `nutrilens-runtime-${CACHE_VERSION}`;
 
@@ -17,6 +17,8 @@ const PRECACHE_URLS = [
   './js/config.js',
   './js/calculator.js',
   './js/state.js',
+  './js/camera.js',
+  './js/garmin.js',
   './js/gemini.js',
   './js/ui.js',
   './icons/favicon.svg',
@@ -151,8 +153,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Network-first for Gemini API
-  if (matchesHost(url.hostname, API_HOST_PATTERNS)) {
+  // 2. Network-first for Gemini API & same-origin /api/* endpoints (Garmin proxy)
+  if (matchesHost(url.hostname, API_HOST_PATTERNS) || url.pathname.startsWith('/api/')) {
     event.respondWith(networkFirstApi(request));
     return;
   }

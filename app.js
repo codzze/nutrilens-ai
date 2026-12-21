@@ -8,10 +8,16 @@ import {
   GEMINI_MODELS,
   getLocalDateKey,
   shiftDateKey,
+  formatShortDate,
   inferMealCategory,
   generateId
 } from './js/config.js';
-import { calculateTargets, rebalanceMacros, computeDailyTotals } from './js/calculator.js';
+import {
+  calculateTargets,
+  rebalanceMacros,
+  computeDailyTotals,
+  computeEffectiveDayBudget
+} from './js/calculator.js';
 import {
   state,
   subscribe,
@@ -22,10 +28,18 @@ import {
   getMealsForDate,
   addMealEntry,
   removeMealEntry,
+  getActivityForDate,
+  setActivityForDate,
   setOnlineStatus,
   exportAppData,
   importAppData
 } from './js/state.js';
+import {
+  startCameraStream,
+  stopCameraStream,
+  captureVideoFrame
+} from './js/camera.js';
+import { syncGarminDailySummary } from './js/garmin.js';
 import {
   compressImageFile,
   fetchAvailableGeminiModels,
@@ -46,6 +60,8 @@ let pendingPhoto = null;
 let selectedScanCategory = inferMealCategory();
 let deferredInstallPrompt = null;
 let goalsDraft = null;
+let activeCameraStream = null;
+let activeCameraFacing = 'environment';
 
 // Capture Android Chrome's beforeinstallprompt as early as possible (before DOMContentLoaded)
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -76,6 +92,8 @@ document.addEventListener('DOMContentLoaded', () => {
   setupNavigation();
   setupDashboardControls();
   setupScanControls();
+  setupCameraModal();
+  setupExerciseModal();
   setupGoalsControls();
   setupSettingsModal();
   setupOnboardingModal();
@@ -86,7 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (['view', 'init'].includes(reason)) {
       renderActiveView(currentState.activeView);
     }
-    if (['meals', 'profile', 'date', 'import', 'init'].includes(reason)) {
+    if (['meals', 'profile', 'date', 'activity', 'settings', 'import', 'init'].includes(reason)) {
       renderDashboard(currentState, {
         onAddForCategory: jumpToScanWithCategory,
         onDeleteMeal: handleDeleteMeal
@@ -111,6 +129,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!state.settings.onboardingDone) {
     document.getElementById('onboarding-modal-backdrop')?.classList.remove('hidden');
   }
+
+  // Silently refresh today's Garmin active burn if a Personal API Key is saved
+  maybeAutoSyncGarmin(state.selectedDate);
 });
 
 function applyHashRoute() {
@@ -247,23 +268,43 @@ function setupNavigation() {
 function setupDashboardControls() {
   document.getElementById('btn-date-prev')?.addEventListener('click', () => {
     setSelectedDate(shiftDateKey(state.selectedDate, -1));
+    maybeAutoSyncGarmin(state.selectedDate);
   });
 
   document.getElementById('btn-date-next')?.addEventListener('click', () => {
     setSelectedDate(shiftDateKey(state.selectedDate, 1));
+    maybeAutoSyncGarmin(state.selectedDate);
   });
 
   document.getElementById('btn-date-yesterday')?.addEventListener('click', () => {
-    setSelectedDate(shiftDateKey(getLocalDateKey(), -1));
+    const yest = shiftDateKey(getLocalDateKey(), -1);
+    setSelectedDate(yest);
+    maybeAutoSyncGarmin(yest);
   });
 
   document.getElementById('btn-date-today')?.addEventListener('click', () => {
-    setSelectedDate(getLocalDateKey());
+    const today = getLocalDateKey();
+    setSelectedDate(today);
+    maybeAutoSyncGarmin(today);
   });
 
   document.getElementById('input-date-picker')?.addEventListener('change', (e) => {
-    if (e.target.value) setSelectedDate(e.target.value);
+    if (e.target.value) {
+      setSelectedDate(e.target.value);
+      maybeAutoSyncGarmin(e.target.value);
+    }
   });
+
+  document.getElementById('btn-dash-sync-garmin')?.addEventListener('click', () => {
+    if (!state.settings.garminApiKey?.trim()) {
+      openSettingsModal();
+      setTimeout(() => document.getElementById('input-garmin-key')?.focus(), 180);
+      return;
+    }
+    syncDateFromGarmin(state.selectedDate, { interactive: true });
+  });
+
+  document.getElementById('btn-dash-edit-exercise')?.addEventListener('click', openExerciseModal);
 
   document.getElementById('btn-quick-manual')?.addEventListener('click', () => {
     reviewSheet.open(
@@ -342,6 +383,10 @@ function setupScanControls() {
     await processSelectedImage(file);
   };
 
+  document.getElementById('btn-open-camera')?.addEventListener('click', () => {
+    openBackCameraModal('environment');
+  });
+
   document.getElementById('input-camera')?.addEventListener('change', handleFileChange);
   document.getElementById('input-gallery')?.addEventListener('change', handleFileChange);
 
@@ -401,21 +446,237 @@ function setScanCategoryUI(category) {
 async function processSelectedImage(file) {
   try {
     const compressed = await compressImageFile(file, { maxWidth: 1024, quality: 0.8 });
-    pendingPhoto = compressed;
-
-    const previewImg = document.getElementById('scan-preview-img');
-    const badge = document.getElementById('compression-info-badge');
-    const emptyState = document.getElementById('capture-empty-state');
-    const previewState = document.getElementById('capture-preview-state');
-
-    if (previewImg) previewImg.src = compressed.dataUrl;
-    if (badge) {
-      badge.textContent = `${compressed.width}×${compressed.height} · ${formatBytes(compressed.compressedBytes)} (was ${formatBytes(compressed.originalBytes)})`;
-    }
-    emptyState?.classList.add('hidden');
-    previewState?.classList.remove('hidden');
+    applyCapturedPhoto(compressed);
   } catch (err) {
     showToast(err.message || 'Could not process image.', { type: 'error' });
+  }
+}
+
+function applyCapturedPhoto(compressed) {
+  pendingPhoto = compressed;
+
+  const previewImg = document.getElementById('scan-preview-img');
+  const badge = document.getElementById('compression-info-badge');
+  const emptyState = document.getElementById('capture-empty-state');
+  const previewState = document.getElementById('capture-preview-state');
+
+  if (previewImg) previewImg.src = compressed.dataUrl;
+  if (badge) {
+    badge.textContent = `${compressed.width}×${compressed.height} · ${formatBytes(compressed.compressedBytes)}`;
+  }
+  emptyState?.classList.add('hidden');
+  previewState?.classList.remove('hidden');
+}
+
+/* ==========================================================================
+   Live Rear-Camera Viewfinder (Forces Back Camera on Android & iOS)
+   ========================================================================== */
+
+function setupCameraModal() {
+  document.getElementById('btn-close-camera')?.addEventListener('click', closeCameraModal);
+
+  document.getElementById('btn-camera-capture')?.addEventListener('click', () => {
+    const video = document.getElementById('camera-video');
+    if (!video || !activeCameraStream) return;
+    const captured = captureVideoFrame(video, { maxWidth: 1024, quality: 0.8 });
+    closeCameraModal();
+    applyCapturedPhoto(captured);
+  });
+
+  document.getElementById('btn-camera-flip')?.addEventListener('click', async () => {
+    const nextFacing = activeCameraFacing === 'environment' ? 'user' : 'environment';
+    await openBackCameraModal(nextFacing);
+  });
+
+  document.getElementById('btn-camera-native-fallback')?.addEventListener('click', () => {
+    closeCameraModal();
+    document.getElementById('input-camera')?.click();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && activeCameraStream) {
+      closeCameraModal();
+    }
+  });
+}
+
+async function openBackCameraModal(facing = 'environment') {
+  const modal = document.getElementById('camera-modal-backdrop');
+  const video = document.getElementById('camera-video');
+  const lensLabel = document.getElementById('camera-lens-label');
+
+  // Clean up any existing stream before opening/switching
+  if (activeCameraStream) {
+    stopCameraStream(activeCameraStream);
+    activeCameraStream = null;
+  }
+
+  try {
+    const { stream, facingMode } = await startCameraStream(facing);
+    activeCameraStream = stream;
+    activeCameraFacing = facingMode === 'user' ? 'user' : 'environment';
+
+    if (video) {
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+    }
+    if (lensLabel) {
+      lensLabel.textContent = activeCameraFacing === 'user' ? 'Front Camera' : 'Back Camera';
+    }
+
+    modal?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  } catch (err) {
+    console.warn('Live rear camera unavailable, falling back to native input:', err.message);
+    closeCameraModal();
+    document.getElementById('input-camera')?.click();
+  }
+}
+
+function closeCameraModal() {
+  const modal = document.getElementById('camera-modal-backdrop');
+  const video = document.getElementById('camera-video');
+
+  if (activeCameraStream) {
+    stopCameraStream(activeCameraStream);
+    activeCameraStream = null;
+  }
+  if (video) {
+    video.srcObject = null;
+  }
+  modal?.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+/* ==========================================================================
+   Garmin Connect Sync & Manual Exercise Modal
+   ========================================================================== */
+
+function setupExerciseModal() {
+  const backdrop = document.getElementById('exercise-modal-backdrop');
+  document.getElementById('btn-close-exercise')?.addEventListener('click', closeExerciseModal);
+  backdrop?.addEventListener('click', (e) => {
+    if (e.target === backdrop) closeExerciseModal();
+  });
+
+  document.getElementById('btn-save-exercise')?.addEventListener('click', () => {
+    const kcal = Math.max(0, Math.round(Number(document.getElementById('input-exercise-kcal')?.value) || 0));
+    const steps = Math.max(0, Math.round(Number(document.getElementById('input-exercise-steps')?.value) || 0));
+
+    if (kcal === 0 && steps === 0) {
+      setActivityForDate(state.selectedDate, null);
+      closeExerciseModal();
+      showToast('Cleared exercise entry for this day.');
+      return;
+    }
+
+    const existing = getActivityForDate(state.selectedDate);
+    setActivityForDate(state.selectedDate, {
+      ...(existing || {}),
+      date: state.selectedDate,
+      activeCalories: kcal,
+      steps,
+      source: 'manual',
+      syncedAt: new Date().toISOString()
+    });
+    closeExerciseModal();
+    showToast(`Saved +${kcal.toLocaleString()} active kcal for ${formatShortDate(state.selectedDate)}!`, {
+      type: 'success'
+    });
+  });
+
+  document.getElementById('btn-clear-exercise')?.addEventListener('click', () => {
+    setActivityForDate(state.selectedDate, null);
+    closeExerciseModal();
+    showToast('Cleared exercise calories for this day.');
+  });
+
+  document.getElementById('btn-exercise-sync-garmin')?.addEventListener('click', async () => {
+    if (!state.settings.garminApiKey?.trim()) {
+      closeExerciseModal();
+      openSettingsModal();
+      setTimeout(() => document.getElementById('input-garmin-key')?.focus(), 180);
+      showToast('Paste your Garmin Personal API Key in Settings first.');
+      return;
+    }
+    const ok = await syncDateFromGarmin(state.selectedDate, { interactive: true });
+    if (ok) closeExerciseModal();
+  });
+}
+
+function openExerciseModal() {
+  const existing = getActivityForDate(state.selectedDate);
+  const dateEl = document.getElementById('exercise-modal-date');
+  const kcalInput = document.getElementById('input-exercise-kcal');
+  const stepsInput = document.getElementById('input-exercise-steps');
+
+  if (dateEl) dateEl.textContent = formatShortDate(state.selectedDate);
+  if (kcalInput) kcalInput.value = existing?.activeCalories ? String(existing.activeCalories) : '';
+  if (stepsInput) stepsInput.value = existing?.steps ? String(existing.steps) : '';
+
+  document.getElementById('exercise-modal-backdrop')?.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeExerciseModal() {
+  document.getElementById('exercise-modal-backdrop')?.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function maybeAutoSyncGarmin(dateKey) {
+  if (!state.settings.garminApiKey?.trim() || !state.isOnline) return;
+  const existing = getActivityForDate(dateKey);
+  const staleMs = 15 * 60 * 1000;
+  if (
+    existing?.source === 'garmin' &&
+    existing.syncedAt &&
+    Date.now() - new Date(existing.syncedAt).getTime() < staleMs
+  ) {
+    return;
+  }
+  syncDateFromGarmin(dateKey, { interactive: false });
+}
+
+async function syncDateFromGarmin(dateKey, { interactive = false } = {}) {
+  const apiKey =
+    document.getElementById('input-garmin-key')?.value?.trim() ||
+    state.settings.garminApiKey?.trim() ||
+    '';
+  const region =
+    document.getElementById('select-garmin-region')?.value ||
+    state.settings.garminRegion ||
+    'com';
+  const statusEl = document.getElementById('garmin-sync-status');
+  const dashBtn = document.getElementById('btn-dash-sync-garmin');
+  const settingsBtn = document.getElementById('btn-test-garmin-sync');
+
+  if (!apiKey) {
+    if (interactive) showToast('Add your Garmin Personal API Key in Settings first.', { type: 'error' });
+    return false;
+  }
+  if (!state.isOnline) {
+    if (interactive) showToast('Connect to the internet to sync Garmin Connect.', { type: 'error' });
+    return false;
+  }
+
+  if (dashBtn) dashBtn.disabled = true;
+  if (settingsBtn) settingsBtn.disabled = true;
+  if (interactive && statusEl) statusEl.textContent = `Syncing Garmin data for ${dateKey}...`;
+
+  try {
+    const result = await syncGarminDailySummary({ apiKey, date: dateKey, region });
+    setActivityForDate(dateKey, result);
+    const summaryMsg = `Garmin synced (${formatShortDate(dateKey)}): ${result.activeCalories.toLocaleString()} active kcal${result.steps ? ` · ${result.steps.toLocaleString()} steps` : ''}.`;
+    if (statusEl) statusEl.textContent = summaryMsg;
+    if (interactive) showToast(summaryMsg, { type: 'success' });
+    return true;
+  } catch (err) {
+    if (statusEl) statusEl.textContent = err.message;
+    if (interactive) showToast(err.message, { type: 'error', duration: 6000 });
+    return false;
+  } finally {
+    if (dashBtn) dashBtn.disabled = false;
+    if (settingsBtn) settingsBtn.disabled = false;
   }
 }
 
@@ -459,7 +720,13 @@ async function handleAnalyzeWithGemini() {
 
   try {
     const todayTotals = computeDailyTotals(getMealsForDate(state.selectedDate));
-    const remaining = state.targets.dailyCalories - todayTotals.calories;
+    const budget = computeEffectiveDayBudget(
+      state.targets,
+      state.profile,
+      getActivityForDate(state.selectedDate),
+      state.settings.exerciseCalorieMode
+    );
+    const remaining = budget.effectiveTarget - todayTotals.calories;
 
     const analysis = await analyzeFoodWithGemini({
       apiKey,
@@ -642,6 +909,25 @@ function setupSettingsModal() {
     toggleKeyBtn.textContent = nextType === 'password' ? 'Show' : 'Hide';
   });
 
+  const garminKeyInput = document.getElementById('input-garmin-key');
+  const toggleGarminBtn = document.getElementById('btn-toggle-garmin-vis');
+  toggleGarminBtn?.addEventListener('click', () => {
+    if (!garminKeyInput) return;
+    const nextType = garminKeyInput.type === 'password' ? 'text' : 'password';
+    garminKeyInput.type = nextType;
+    toggleGarminBtn.textContent = nextType === 'password' ? 'Show' : 'Hide';
+  });
+
+  document.getElementById('btn-test-garmin-sync')?.addEventListener('click', async () => {
+    const garminApiKey = document.getElementById('input-garmin-key')?.value?.trim() || '';
+    const garminRegion = document.getElementById('select-garmin-region')?.value || 'com';
+    const exerciseCalorieMode = document.getElementById('select-exercise-mode')?.value || 'add_active';
+    if (garminApiKey) {
+      setSettings({ garminApiKey, garminRegion, exerciseCalorieMode });
+    }
+    await syncDateFromGarmin(state.selectedDate, { interactive: true });
+  });
+
   document.getElementById('btn-refresh-models')?.addEventListener('click', () => {
     refreshLiveModels({ interactive: true });
   });
@@ -649,10 +935,16 @@ function setupSettingsModal() {
   document.getElementById('btn-save-settings')?.addEventListener('click', () => {
     const geminiApiKey = document.getElementById('input-gemini-key')?.value?.trim() || '';
     const geminiModel = document.getElementById('select-gemini-model')?.value || DEFAULT_GEMINI_MODEL;
+    const garminApiKey = document.getElementById('input-garmin-key')?.value?.trim() || '';
+    const garminRegion = document.getElementById('select-garmin-region')?.value || 'com';
+    const exerciseCalorieMode = document.getElementById('select-exercise-mode')?.value || 'add_active';
 
-    setSettings({ geminiApiKey, geminiModel });
+    setSettings({ geminiApiKey, geminiModel, garminApiKey, garminRegion, exerciseCalorieMode });
     closeSettingsModal();
     showToast('Settings saved locally!', { type: 'success' });
+    if (garminApiKey) {
+      maybeAutoSyncGarmin(state.selectedDate);
+    }
   });
 
   document.getElementById('btn-export-data')?.addEventListener('click', () => {
@@ -755,9 +1047,15 @@ async function refreshLiveModels({ interactive = false } = {}) {
 
 function openSettingsModal() {
   const keyInput = document.getElementById('input-gemini-key');
+  const garminKeyInput = document.getElementById('input-garmin-key');
+  const garminRegionSelect = document.getElementById('select-garmin-region');
+  const exerciseModeSelect = document.getElementById('select-exercise-mode');
   const currentModel = state.settings.geminiModel || DEFAULT_GEMINI_MODEL;
 
   if (keyInput) keyInput.value = state.settings.geminiApiKey || '';
+  if (garminKeyInput) garminKeyInput.value = state.settings.garminApiKey || '';
+  if (garminRegionSelect) garminRegionSelect.value = state.settings.garminRegion || 'com';
+  if (exerciseModeSelect) exerciseModeSelect.value = state.settings.exerciseCalorieMode || 'add_active';
   renderModelOptions(GEMINI_MODELS, currentModel);
 
   updateInstallUI();

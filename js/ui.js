@@ -9,7 +9,7 @@ import {
   formatShortDate,
   escapeHtml
 } from './config.js';
-import { computeDailyTotals } from './calculator.js';
+import { computeDailyTotals, computeEffectiveDayBudget } from './calculator.js';
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 76; // r=76 => 477.522
 
@@ -154,12 +154,15 @@ export function renderDashboard(state, { onAddForCategory, onDeleteMeal } = {}) 
   if (dateInput) dateInput.value = selected;
   if (dateDisplay) dateDisplay.textContent = formatShortDate(selected);
 
-  // Totals & Targets
+  // Totals, Activity/Garmin Burn & Effective Daily Target
   const entries = state.mealsByDate[selected] || [];
   const totals = computeDailyTotals(entries);
   const targets = state.targets;
+  const dayActivity = state.activityByDate?.[selected] || null;
+  const exerciseMode = state.settings.exerciseCalorieMode || 'add_active';
+  const budget = computeEffectiveDayBudget(targets, state.profile, dayActivity, exerciseMode);
 
-  const targetCal = Math.max(1, targets.dailyCalories);
+  const targetCal = Math.max(1, budget.effectiveTarget);
   const remaining = targetCal - totals.calories;
   const pct = Math.round((totals.calories / targetCal) * 100);
   const clampedRatio = Math.min(1, Math.max(0, totals.calories / targetCal));
@@ -196,24 +199,69 @@ export function renderDashboard(state, { onAddForCategory, onDeleteMeal } = {}) 
   }
 
   document.getElementById('dash-consumed-val').textContent = `${totals.calories.toLocaleString()} kcal`;
+  document.getElementById('dash-exercise-val').textContent =
+    budget.activeCalories > 0 ? `+${budget.activeCalories.toLocaleString()} kcal` : '+0 kcal';
   document.getElementById('dash-target-val').textContent = `${targetCal.toLocaleString()} kcal`;
-  document.getElementById('dash-tdee-val').textContent = `${targets.tdee.toLocaleString()} kcal`;
+
+  const tdeeLabelEl = document.getElementById('dash-tdee-label');
+  if (tdeeLabelEl) {
+    tdeeLabelEl.textContent =
+      exerciseMode === 'garmin_total' && budget.source === 'garmin' && budget.totalGarminBurn >= 800
+        ? 'Garmin Total Burn'
+        : budget.activeCalories > 0
+          ? 'Est. Total Burn'
+          : 'Maintenance TDEE';
+  }
+  document.getElementById('dash-tdee-val').textContent = `${budget.effectiveTdee.toLocaleString()} kcal`;
+
+  // Garmin & Exercise Activity Strip
+  const actTitle = document.getElementById('dash-activity-title');
+  const actMeta = document.getElementById('dash-activity-meta');
+  const syncBtn = document.getElementById('btn-dash-sync-garmin');
+  const hasGarminKey = Boolean(state.settings.garminApiKey?.trim());
+
+  if (syncBtn) {
+    syncBtn.textContent = hasGarminKey ? 'Sync Garmin' : 'Link Garmin';
+    syncBtn.classList.toggle('active', hasGarminKey);
+  }
+
+  if (actTitle && actMeta) {
+    if (dayActivity && (budget.activeCalories > 0 || budget.steps > 0 || budget.totalGarminBurn > 0)) {
+      actTitle.textContent =
+        budget.source === 'garmin' ? 'Garmin Connect Synced' : 'Manual Exercise Logged';
+      const parts = [];
+      if (budget.activeCalories > 0) parts.push(`${budget.activeCalories.toLocaleString()} active kcal`);
+      if (budget.steps > 0) parts.push(`${budget.steps.toLocaleString()} steps`);
+      if (budget.source === 'garmin' && budget.totalGarminBurn > 0) {
+        parts.push(`${budget.totalGarminBurn.toLocaleString()} total burn`);
+      }
+      if (exerciseMode === 'add_half_active' && budget.activeCalories > 0) {
+        parts.push(`+${budget.exerciseCredit} credited (50%)`);
+      }
+      actMeta.textContent = parts.join(' · ');
+    } else {
+      actTitle.textContent = 'Exercise & Garmin';
+      actMeta.textContent = hasGarminKey
+        ? 'Tap Sync Garmin to pull active burn for this day'
+        : 'Link Garmin Personal API Key or log workout burn';
+    }
+  }
 
   // Projected weekly weight change badge
   const badge = document.getElementById('dash-deficit-badge');
   const weeklyEl = document.getElementById('dash-weekly-change');
   if (badge && weeklyEl) {
-    const effectiveDelta = totals.calories > targets.tdee
-      ? totals.calories - targets.tdee
-      : targets.dailyDelta;
+    const effectiveDelta = totals.calories > budget.effectiveTdee
+      ? totals.calories - budget.effectiveTdee
+      : budget.dailyDelta;
     const weeklyKg = (effectiveDelta * 7) / 7700;
     const sign = weeklyKg > 0.01 ? '+' : '';
     badge.classList.toggle('surplus', weeklyKg > 0.01);
 
     if (Math.abs(weeklyKg) < 0.02) {
       weeklyEl.textContent = 'Maintenance · ~0.0 kg/wk';
-    } else if (totals.calories > targets.tdee) {
-      weeklyEl.textContent = `Today +${Math.round(totals.calories - targets.tdee)} vs TDEE`;
+    } else if (totals.calories > budget.effectiveTdee) {
+      weeklyEl.textContent = `Today +${Math.round(totals.calories - budget.effectiveTdee)} vs burn`;
     } else {
       weeklyEl.textContent = `Pace: ${sign}${weeklyKg.toFixed(2)} kg/wk`;
     }

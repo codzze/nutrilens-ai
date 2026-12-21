@@ -12,9 +12,12 @@
 - **Direct Gemini Multimodal Food Analyzer**
   - Paste a free API key from [Google AI Studio](https://aistudio.google.com/apikey) in Settings.
   - Supports current free-tier fast multimodal models: `gemini-3.8-flash` (default), `gemini-3.5-flash-lite`, `gemini-3.6-flash`, and rolling `gemini-flash-latest` / `gemini-flash-lite-latest` aliases — plus a **Refresh live models** button in Settings to query Google's `/v1beta/models` endpoint directly.
-  - Captures directly from the rear mobile camera (`capture="environment"`) or photo gallery, plus optional text notes (e.g., *"200g paneer, 2 rotis, 1 tsp ghee"*).
+  - Opens a built-in **Rear-Camera-First Live Viewfinder** (`getUserMedia` with `facingMode: { exact: "environment" }`) so Android Chrome & iOS Safari always default to the back camera, with a Flip Lens toggle, native camera fallback, and photo gallery picker.
   - Resizes and compresses photos client-side on an HTML5 `<canvas>` (max width `1024px`, JPEG `0.8` quality) before upload.
   - Interactive **Review Bottom Sheet** with `0.5x`, `1x`, `1.5x`, `2x` portion multipliers, inline item editing, confidence badge, and actionable deficit tip.
+- **Garmin Connect Exercise Sync & Dynamic Calorie Budget**
+  - Connects to Garmin's official **Personal API** (`connect.garmin.com` → Account Settings → Personal API Key) via a stateless `/api/garmin` Vercel Function (zero server storage) to pull daily active calories, BMR/total burn, and step counts.
+  - Supports 3 calorie-adjustment modes: **Add 100% Active kcal**, **Add 50% Active kcal (Conservative)**, or **Garmin Total Burn − Deficit** (avoids double-counting with TDEE), plus quick manual exercise entry.
 - **Daily Calorie Deficit & Macro Dashboard**
   - Mifflin-St Jeor BMR/TDEE calculator with `-300`, `-500`, `-750` kcal/day deficit presets and auto-balancing Protein/Carbs/Fat sliders.
   - Animated circular SVG calorie ring, horizontal macro bars, date switcher (Yesterday / Today / Calendar picker), and swipe-left or tap-to-delete meal logs grouped by Breakfast, Lunch, Dinner, and Snacks.

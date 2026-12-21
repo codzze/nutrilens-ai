@@ -159,11 +159,15 @@
                 <strong class="metric-val" id="dash-consumed-val">0 kcal</strong>
               </div>
               <div class="metric-row">
+                <span class="metric-label">Exercise Burn</span>
+                <strong class="metric-val accent-text" id="dash-exercise-val">+0 kcal</strong>
+              </div>
+              <div class="metric-row">
                 <span class="metric-label">Daily Target</span>
                 <strong class="metric-val" id="dash-target-val">1,800 kcal</strong>
               </div>
               <div class="metric-row">
-                <span class="metric-label">Maintenance TDEE</span>
+                <span class="metric-label" id="dash-tdee-label">Maintenance TDEE</span>
                 <strong class="metric-val muted" id="dash-tdee-val">2,300 kcal</strong>
               </div>
               <div class="deficit-badge" id="dash-deficit-badge">
@@ -173,6 +177,25 @@
                 </svg>
                 <span id="dash-weekly-change">Est. -0.45 kg/wk</span>
               </div>
+            </div>
+          </div>
+
+          <!-- Garmin & Exercise Activity Strip -->
+          <div class="activity-strip" id="dash-activity-strip">
+            <div class="activity-strip-info">
+              <span class="activity-icon" aria-hidden="true">⌚</span>
+              <div class="activity-strip-text">
+                <strong id="dash-activity-title">Exercise &amp; Garmin</strong>
+                <span id="dash-activity-meta">No active burn logged for this day</span>
+              </div>
+            </div>
+            <div class="activity-strip-actions">
+              <button type="button" class="mini-pill" id="btn-dash-sync-garmin" title="Sync daily calories from Garmin Connect">
+                Sync
+              </button>
+              <button type="button" class="mini-pill" id="btn-dash-edit-exercise" title="Enter or edit exercise calories">
+                + Exercise
+              </button>
             </div>
           </div>
 
@@ -265,14 +288,14 @@
             <p>Auto-compressed to 1024px JPEG client-side to save mobile data.</p>
 
             <div class="capture-actions">
-              <label class="btn btn-primary capture-btn">
+              <button type="button" class="btn btn-primary capture-btn" id="btn-open-camera">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                   <circle cx="12" cy="13" r="4" />
                 </svg>
                 <span>Take Photo</span>
-                <input type="file" id="input-camera" accept="image/*" capture="environment" class="sr-only" />
-              </label>
+              </button>
+              <input type="file" id="input-camera" accept="image/*" capture="environment" class="sr-only" />
 
               <label class="btn btn-secondary capture-btn">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -646,6 +669,45 @@
           </div>
         </div>
 
+        <!-- Garmin Connect Exercise Sync Section -->
+        <div class="settings-section">
+          <h3>Garmin Connect (Exercise &amp; Active Burn)</h3>
+          <div class="input-group">
+            <label for="input-garmin-key">
+              Garmin Personal API Key
+              <a href="https://connect.garmin.com/modern/settings/accountInformation" target="_blank" rel="noopener noreferrer" class="inline-link">Garmin Connect ↗</a>
+            </label>
+            <div class="password-wrap">
+              <input type="password" id="input-garmin-key" placeholder="Paste Personal API Key..." autocomplete="off" spellcheck="false" />
+              <button type="button" class="toggle-vis-btn" id="btn-toggle-garmin-vis" aria-label="Toggle Garmin key visibility">Show</button>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label for="select-exercise-mode">How Exercise Adjusts Daily Calories</label>
+            <select id="select-exercise-mode">
+              <option value="add_active">Add 100% Active / Exercise kcal to Target</option>
+              <option value="add_half_active">Add 50% Active kcal (Conservative Deficit)</option>
+              <option value="garmin_total">Use Garmin Total Burn − Deficit (No Double Count)</option>
+            </select>
+          </div>
+
+          <div class="input-group">
+            <label for="select-garmin-region">Garmin Account Region</label>
+            <select id="select-garmin-region">
+              <option value="com">Global (connect.garmin.com)</option>
+              <option value="cn">China (connect.garmin.cn)</option>
+            </select>
+          </div>
+
+          <button type="button" class="btn btn-secondary btn-sm btn-block" id="btn-test-garmin-sync">
+            Sync Today's Garmin Calories Now
+          </button>
+          <p class="help-note" id="garmin-sync-status">
+            Generate a key in Garmin Connect Web → Account Settings → Personal API Key. Your key stays in localStorage and is only forwarded statelessly via /api/garmin when syncing.
+          </p>
+        </div>
+
         <!-- Data Management -->
         <div class="settings-section">
           <h3>Local Device Backup</h3>
@@ -687,6 +749,70 @@
       <div class="onboarding-actions">
         <button type="button" class="btn btn-primary btn-block" id="btn-onboarding-customize">Calculate My TDEE &amp; Deficit</button>
         <button type="button" class="btn btn-secondary btn-block" id="btn-onboarding-demo">Start Tracking Locally</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LIVE BACK-CAMERA VIEWFINDER MODAL ==================== -->
+  <div class="camera-modal hidden" id="camera-modal-backdrop" role="dialog" aria-modal="true" aria-label="Meal Camera Viewfinder">
+    <div class="camera-top-bar">
+      <span class="camera-lens-pill" id="camera-lens-label">Back Camera</span>
+      <button type="button" class="camera-circle-btn" id="btn-close-camera" aria-label="Close camera">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+      </button>
+    </div>
+
+    <div class="camera-viewport">
+      <video id="camera-video" autoplay playsinline muted></video>
+      <div class="camera-guide-frame" aria-hidden="true"></div>
+    </div>
+
+    <div class="camera-bottom-bar">
+      <button type="button" class="camera-side-btn" id="btn-camera-native-fallback" title="Use phone system camera">
+        Native
+      </button>
+      <button type="button" class="shutter-btn" id="btn-camera-capture" aria-label="Capture meal photo">
+        <span class="shutter-inner"></span>
+      </button>
+      <button type="button" class="camera-side-btn" id="btn-camera-flip" aria-label="Switch camera">
+        Flip
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== EXERCISE / ACTIVE CALORIES MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="exercise-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="exercise-modal-title">
+    <div class="modal-card">
+      <div class="sheet-header">
+        <h2 id="exercise-modal-title">Daily Exercise &amp; Activity</h2>
+        <button type="button" class="icon-btn" id="btn-close-exercise" aria-label="Close exercise dialog">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <p class="help-note" style="margin-top:0; margin-bottom:12px;">
+          Log active calories from your Garmin watch or workout for <strong id="exercise-modal-date">Today</strong>, or sync automatically with your Garmin Personal API Key.
+        </p>
+
+        <div class="input-group">
+          <label for="input-exercise-kcal">Active / Exercise Calories Burned (kcal)</label>
+          <input type="number" id="input-exercise-kcal" min="0" max="6000" step="10" placeholder="e.g. 450" inputmode="numeric" />
+        </div>
+
+        <div class="input-group">
+          <label for="input-exercise-steps">Steps <span class="label-hint">(optional)</span></label>
+          <input type="number" id="input-exercise-steps" min="0" max="100000" step="100" placeholder="e.g. 8500" inputmode="numeric" />
+        </div>
+
+        <button type="button" class="btn btn-secondary btn-sm btn-block" id="btn-exercise-sync-garmin">
+          Sync This Day from Garmin Connect
+        </button>
+      </div>
+
+      <div class="sheet-footer">
+        <button type="button" class="btn btn-secondary" id="btn-clear-exercise">Clear</button>
+        <button type="button" class="btn btn-primary flex-1" id="btn-save-exercise">Save Exercise</button>
       </div>
     </div>
   </div>

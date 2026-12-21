@@ -94,3 +94,49 @@ export function computeDailyTotals(entries = []) {
 export function projectWeeklyWeightChange(dailyCaloriesVsTdee) {
   return (dailyCaloriesVsTdee * 7) / KCAL_PER_KG_FAT;
 }
+
+/**
+ * Computes the effective daily calorie target & burn for a specific date after
+ * factoring in Garmin or manually logged exercise/active calories.
+ *
+ * Modes:
+ * - 'add_active': adds 100% of active/exercise calories to base target
+ * - 'add_half_active': adds 50% of active/exercise calories (conservative fat-loss mode)
+ * - 'garmin_total': uses Garmin total daily burn (BMR + active) minus configured deficit
+ *   (falls back to 'add_active' if only manual exercise kcal is logged without Garmin BMR)
+ */
+export function computeEffectiveDayBudget(targets, profile, dayActivity = null, mode = 'add_active') {
+  const activeCalories = Math.max(0, Math.round(Number(dayActivity?.activeCalories) || 0));
+  const bmrCalories = Math.max(0, Math.round(Number(dayActivity?.bmrCalories) || 0));
+  const totalGarminBurn = Math.max(0, Math.round(Number(dayActivity?.totalCalories) || 0));
+  const steps = Math.max(0, Math.round(Number(dayActivity?.steps) || 0));
+  const source = dayActivity?.source || null;
+
+  let effectiveTdee = targets.tdee;
+  let effectiveTarget = targets.dailyCalories;
+  let exerciseCredit = 0;
+
+  if (mode === 'garmin_total' && source === 'garmin' && totalGarminBurn >= 800) {
+    const deficit = Math.max(0, Number(profile?.deficitKcal ?? 500));
+    effectiveTdee = totalGarminBurn;
+    effectiveTarget = Math.max(1000, totalGarminBurn - deficit);
+    exerciseCredit = effectiveTarget - targets.dailyCalories;
+  } else if (activeCalories > 0) {
+    const multiplier = mode === 'add_half_active' ? 0.5 : 1;
+    exerciseCredit = Math.round(activeCalories * multiplier);
+    effectiveTdee = targets.tdee + activeCalories;
+    effectiveTarget = targets.dailyCalories + exerciseCredit;
+  }
+
+  return {
+    effectiveTdee,
+    effectiveTarget,
+    exerciseCredit,
+    activeCalories,
+    bmrCalories,
+    totalGarminBurn,
+    steps,
+    source,
+    dailyDelta: effectiveTarget - effectiveTdee
+  };
+}

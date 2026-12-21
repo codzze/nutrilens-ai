@@ -51,9 +51,13 @@ export const state = {
   profile: initialProfile,
   targets: calculateTargets(initialProfile),
   mealsByDate: persistedState.mealsByDate || {},
+  activityByDate: persistedState.activityByDate || {},
   settings: {
     geminiApiKey: persistedSettings.geminiApiKey || STATIC_CONFIG.geminiApiKey || '',
     geminiModel: migratedModel,
+    garminApiKey: persistedSettings.garminApiKey || '',
+    garminRegion: persistedSettings.garminRegion || 'com',
+    exerciseCalorieMode: persistedSettings.exerciseCalorieMode || 'add_active',
     theme: persistedSettings.theme || 'dark',
     onboardingDone: Boolean(persistedSettings.onboardingDone)
   },
@@ -85,7 +89,8 @@ export function notify(reason = 'update') {
 export function persistData() {
   writeJson(STORAGE_KEYS.STATE, {
     profile: state.profile,
-    mealsByDate: state.mealsByDate
+    mealsByDate: state.mealsByDate,
+    activityByDate: state.activityByDate
   });
 }
 
@@ -145,6 +150,20 @@ export function removeMealEntry(dateKey, mealId) {
   return { removed, list };
 }
 
+export function getActivityForDate(dateKey = state.selectedDate) {
+  return state.activityByDate[dateKey] || null;
+}
+
+export function setActivityForDate(dateKey, activity) {
+  if (!activity || (Number(activity.activeCalories || 0) <= 0 && Number(activity.totalCalories || 0) <= 0 && Number(activity.steps || 0) <= 0)) {
+    delete state.activityByDate[dateKey];
+  } else {
+    state.activityByDate[dateKey] = activity;
+  }
+  persistData();
+  notify('activity');
+}
+
 export function setOnlineStatus(isOnline) {
   state.isOnline = isOnline;
   notify('network');
@@ -157,7 +176,8 @@ export function exportAppData() {
       version: 1,
       exportedAt: new Date().toISOString(),
       profile: state.profile,
-      mealsByDate: state.mealsByDate
+      mealsByDate: state.mealsByDate,
+      activityByDate: state.activityByDate
     },
     null,
     2
@@ -174,7 +194,10 @@ export function importAppData(jsonString) {
   }
   if (parsed.mealsByDate && typeof parsed.mealsByDate === 'object') {
     state.mealsByDate = { ...state.mealsByDate, ...parsed.mealsByDate };
-    persistData();
   }
+  if (parsed.activityByDate && typeof parsed.activityByDate === 'object') {
+    state.activityByDate = { ...state.activityByDate, ...parsed.activityByDate };
+  }
+  persistData();
   notify('import');
 }
