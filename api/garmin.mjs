@@ -127,29 +127,47 @@ export async function POST(request) {
 
     const baseUrl = `https://personal.connectapi.garmin.${region}`;
 
-    // Step 1: Exchange Garmin Personal API Key for a short-lived Bearer token
-    const tokenRes = await fetch(
-      `${baseUrl}/personalapitoken-service/personal-api/personal-api-key/token`,
-      {
+    // Step 1: Exchange Garmin Personal API Key for a short-lived Bearer token.
+    // Note: Garmin's token endpoint produces `text/plain` (raw JWT) or JSON, so sending
+    // strict `Accept: application/json` triggers HTTP 406 NotAcceptableException.
+    const tokenUrl = `${baseUrl}/personalapitoken-service/personal-api/personal-api-key/token`;
+    let tokenRes = await fetch(tokenUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `ApiKey ${apiKey}`,
+        Accept: 'text/plain, application/json, */*'
+      }
+    });
+
+    if (tokenRes.status === 406) {
+      tokenRes = await fetch(tokenUrl, {
         method: 'POST',
         headers: {
           Authorization: `ApiKey ${apiKey}`,
-          Accept: 'application/json'
+          Accept: '*/*'
         }
-      }
-    );
+      });
+    }
 
     const tokenRaw = await tokenRes.text();
     let tokenJson = null;
     try {
       tokenJson = JSON.parse(tokenRaw);
     } catch {
-      // Some endpoints return plain text token
+      // Expected when Garmin returns raw text/plain JWT token
     }
 
     if (!tokenRes.ok) {
-      const msg = tokenJson?.message || tokenJson?.error || `Garmin token exchange failed (HTTP ${tokenRes.status}).`;
-      console.error('Garmin token exchange error:', tokenRes.status);
+      const msg =
+        tokenJson?.message ||
+        tokenJson?.error ||
+        (tokenRaw && tokenRaw.length < 240 ? tokenRaw.trim() : '') ||
+        `Garmin token exchange failed (HTTP ${tokenRes.status}).`;
+      console.error(
+        'Garmin token exchange error:',
+        tokenRes.status,
+        tokenRes.headers.get('content-type') || ''
+      );
       return jsonResponse(
         {
           error:
@@ -168,28 +186,53 @@ export async function POST(request) {
     }
 
     // Step 2: Fetch daily user summary (activeKilocalories, bmrKilocalories, steps)
-    const authHeaders = {
-      Authorization: `Bearer ${bearer}`,
-      Accept: 'application/json'
+    const fetchSummary = async (url) => {
+      let res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${bearer}`,
+          Accept: 'application/json, text/plain, */*'
+        }
+      });
+      if (res.status === 406) {
+        res = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${bearer}`,
+            Accept: '*/*'
+          }
+        });
+      }
+      return res;
     };
 
-    let summaryRes = await fetch(
-      `${baseUrl}/usersummary-service/usersummary/daily?calendarDate=${encodeURIComponent(date)}`,
-      { headers: authHeaders }
+    let summaryRes = await fetchSummary(
+      `${baseUrl}/usersummary-service/usersummary/daily?calendarDate=${encodeURIComponent(date)}`
     );
 
     // Fallback to v2 dailysummaries endpoint if daily returns 404/400
     if (!summaryRes.ok && (summaryRes.status === 404 || summaryRes.status === 400)) {
-      summaryRes = await fetch(
-        `${baseUrl}/usersummary-service/v2/dailysummaries?startDate=${encodeURIComponent(date)}&endDate=${encodeURIComponent(date)}`,
-        { headers: authHeaders }
+      summaryRes = await fetchSummary(
+        `${baseUrl}/usersummary-service/v2/dailysummaries?startDate=${encodeURIComponent(date)}&endDate=${encodeURIComponent(date)}`
       );
     }
 
-    const summaryData = await summaryRes.json().catch(() => null);
-    if (!summaryRes.ok) {
-      const msg = summaryData?.message || summaryData?.error || `Garmin summary failed (HTTP ${summaryRes.status}).`;
-      console.error('Garmin summary fetch error:', summaryRes.status);
+    const summaryText = await summaryRes.text();
+    let summaryData = null;
+    try {
+      summaryData = JSON.parse(summaryText);
+    } catch {
+      // non-JSON error body
+    }
+
+    if (!summaryRes.ok || !summaryData) {
+      const msg =
+        summaryData?.message ||
+        summaryData?.error ||
+        `Garmin summary failed (HTTP ${summaryRes.status}).`;
+      console.error(
+        'Garmin summary fetch error:',
+        summaryRes.status,
+        summaryRes.headers.get('content-type') || ''
+      );
       return jsonResponse({ error: msg }, 502);
     }
 
